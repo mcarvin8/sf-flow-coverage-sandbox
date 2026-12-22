@@ -40,6 +40,22 @@
             </value>
         </assignmentItems>
     </assignments>
+    <assignments>
+        <name>Set_Strategic</name>
+        <label>Set Strategic</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>$Record.Type</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <stringValue>Customer - Direct</stringValue>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Set_Hot</targetReference>
+        </connector>
+    </assignments>
     <decisions>
         <name>Revenue_Band</name>
         <label>Revenue Band</label>
@@ -49,6 +65,21 @@
             <targetReference>Set_Cold</targetReference>
         </defaultConnector>
         <defaultConnectorLabel>Small</defaultConnectorLabel>
+        <rules>
+            <name>Over_10M</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.AnnualRevenue</leftValueReference>
+                <operator>GreaterThanOrEqualTo</operator>
+                <rightValue>
+                    <numberValue>10000000.0</numberValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Set_Strategic</targetReference>
+            </connector>
+            <label>Over 10M</label>
+        </rules>
         <rules>
             <name>Over_1M</name>
             <conditionLogic>and</conditionLogic>

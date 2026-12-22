@@ -56,7 +56,7 @@
         <inputAssignments>
             <field>Description</field>
             <value>
-                <stringValue>Has an escalated case</stringValue>
+                <stringValue>Escalated: high-priority case open</stringValue>
             </value>
         </inputAssignments>
         <object>Account</object>
