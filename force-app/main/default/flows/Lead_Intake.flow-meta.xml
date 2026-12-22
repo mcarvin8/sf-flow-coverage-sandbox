@@ -17,6 +17,7 @@
                 <elementReference>Company</elementReference>
             </value>
         </inputParameters>
+        <nameSegment>LeadScoringAction</nameSegment>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </actionCalls>
     <apiVersion>62.0</apiVersion>

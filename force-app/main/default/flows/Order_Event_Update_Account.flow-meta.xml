@@ -3,13 +3,13 @@
     <apiVersion>62.0</apiVersion>
     <description>Records the last order on the Account when a Demo Order Event is published. No test yet.</description>
     <environments>Default</environments>
-    <interviewLabel>Order Event Update Account {!$Flow.CurrentDateTime}</interviewLabel>
-    <label>Order Event Update Account</label>
     <formulas>
         <name>Order_Description</name>
         <dataType>String</dataType>
         <expression>&quot;Last order: &quot; &amp; {!$Record.Order_Number__c}</expression>
     </formulas>
+    <interviewLabel>Order Event Update Account {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Order Event Update Account</label>
     <processMetadataValues>
         <name>BuilderType</name>
         <value>
@@ -50,6 +50,7 @@
         <connector>
             <targetReference>Update_Account</targetReference>
         </connector>
+        <flowRunAsUser>TriggeringUser</flowRunAsUser>
         <object>Demo_Order_Event__e</object>
         <triggerType>PlatformEvent</triggerType>
     </start>
