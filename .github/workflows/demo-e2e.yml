@@ -177,8 +177,11 @@ jobs:
             for c in $removed; do metadata+=(--metadata "ApexClass:$c"); done
             sf project delete source "${metadata[@]}" --target-org "$FLOWCOV_ORG" --no-prompt --wait 30
           fi
-          git checkout --force --detach "$SCENARIO"
-          sf project deploy start --target-org "$FLOWCOV_ORG" --wait 30 --ignore-conflicts
+          # A separate worktree keeps this checkout, and the local action its post step needs, in place.
+          # --source-dir deploys the files as they are, not the deletions source tracking just recorded.
+          git worktree add --detach "$RUNNER_TEMP/scenario" "$SCENARIO"
+          cd "$RUNNER_TEMP/scenario"
+          sf project deploy start --source-dir force-app --target-org "$FLOWCOV_ORG" --wait 30 --ignore-conflicts
           sf apex run test --test-level RunLocalTests --code-coverage --target-org "$FLOWCOV_ORG" --wait 30
           set +e
           sf flowcov gate --target-org "$FLOWCOV_ORG" --from origin/main --output-format markdown > gate.md
