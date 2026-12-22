@@ -1,0 +1,2 @@
+# The gate skips these. Salesforce still counts them toward the org-wide total.
+Legacy_*  # deferred: being replaced by Account_Set_Rating

@@ -1,0 +1,17 @@
+{
+  "sfFlowCoverage.flowFileMarks": true,
+  "sfFlowCoverage.statusBar": true,
+  "sfFlowCoverage.ledgerDir": "flow-ledger",
+  "salesforcedx-vscode-core.show-cli-success-msg": false,
+  "workbench.colorCustomizations": {
+    "statusBar.background": "#056764",
+    "statusBar.foreground": "#ffffff",
+    "statusBar.border": "#06a59a",
+    "statusBarItem.hoverBackground": "#328280",
+    "statusBarItem.remoteBackground": "#0b4f4d",
+    "statusBarItem.remoteForeground": "#ffffff",
+    "activityBar.activeBorder": "#06a59a",
+    "activityBarBadge.background": "#06a59a",
+    "activityBarBadge.foreground": "#181818"
+  }
+}

@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>62.0</apiVersion>
+    <assignments>
+        <name>Lowercase_Email</name>
+        <label>Lowercase Email</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>$Record.Email</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>Lower_Email</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Is_Personal_Email</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <name>Mark_Personal</name>
+        <label>Mark Personal</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>$Record.Description</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <stringValue>Personal email address</stringValue>
+            </value>
+        </assignmentItems>
+    </assignments>
+    <assignments>
+        <name>Set_Domain</name>
+        <label>Set Domain</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>$Record.Description</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>Domain_Description</elementReference>
+            </value>
+        </assignmentItems>
+    </assignments>
+    <decisions>
+        <name>Is_Personal_Email</name>
+        <label>Is Personal Email</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Set_Domain</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Work</defaultConnectorLabel>
+        <rules>
+            <name>Personal</name>
+            <conditionLogic>or</conditionLogic>
+            <conditions>
+                <leftValueReference>Email_Domain</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>gmail.com</stringValue>
+                </rightValue>
+            </conditions>
+            <conditions>
+                <leftValueReference>Email_Domain</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>outlook.com</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Mark_Personal</targetReference>
+            </connector>
+            <label>Personal</label>
+        </rules>
+    </decisions>
+    <description>Lowercases a Contact's email and records its domain. Formula entry criteria. No test yet.</description>
+    <environments>Default</environments>
+    <interviewLabel>Contact Normalize Email {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Contact Normalize Email</label>
+    <formulas>
+        <name>Domain_Description</name>
+        <dataType>String</dataType>
+        <expression>&quot;Email domain: &quot; &amp; {!Email_Domain}</expression>
+    </formulas>
+    <formulas>
+        <name>Email_Domain</name>
+        <dataType>String</dataType>
+        <expression>LOWER(MID({!$Record.Email}, FIND(&quot;@&quot;, {!$Record.Email}) + 1, 255))</expression>
+    </formulas>
+    <formulas>
+        <name>Lower_Email</name>
+        <dataType>String</dataType>
+        <expression>LOWER({!$Record.Email})</expression>
+    </formulas>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>CanvasMode</name>
+        <value>
+            <stringValue>AUTO_LAYOUT_CANVAS</stringValue>
+        </value>
+    </processMetadataValues>
+    <processType>AutoLaunchedFlow</processType>
+    <start>
+        <locationX>50</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Lowercase_Email</targetReference>
+        </connector>
+        <filterFormula>NOT(ISBLANK({!$Record.Email}))</filterFormula>
+        <object>Contact</object>
+        <recordTriggerType>CreateAndUpdate</recordTriggerType>
+        <triggerType>RecordBeforeSave</triggerType>
+    </start>
+    <status>Active</status>
+</Flow>

@@ -1,0 +1,20 @@
+{
+  "name": "sf-flow-coverage-sandbox",
+  "private": true,
+  "description": "Demo Salesforce DX project for sf-flow-coverage and its VS Code extension.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "scripts": {
+    "org:create": "node scripts/org-create.mjs",
+    "org:delete": "node scripts/org-delete.mjs",
+    "org:open": "sf org open",
+    "test:coverage": "node scripts/run-tests.mjs",
+    "readiness": "sf flowcov readiness",
+    "demo:reset": "node scripts/reset-demo.mjs",
+    "plugin:link": "npm --prefix ../sf-flow-coverage run build && sf plugins link ../sf-flow-coverage",
+    "plugin:install": "sf plugins install sf-flow-coverage@latest",
+    "vscode:dev": "code --extensionDevelopmentPath=../sf-flow-coverage-vscode ."
+  }
+}

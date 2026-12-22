@@ -1,0 +1,12 @@
+.sf/
+.sfdx/
+node_modules/
+
+# Written by the demo commands; scratch orgs are throwaway, so don't commit them here
+flow-ledger/
+flow-dashboard/
+flow-diagrams/
+coverage/
+deploy.json
+flow-coverage*.xml
+flow-coverage.info
