@@ -17,7 +17,30 @@
             <targetReference>Save_Lead</targetReference>
         </connector>
     </assignments>
-    <description>Weekly: marks uncontacted Leads Cold. Schedule-triggered, so a test starts it directly. No test yet.</description>
+    <decisions>
+        <description>A scheduled run always sets $Record. An Apex test that starts the Flow directly can't, so end there instead of updating nothing.</description>
+        <name>Has_Record</name>
+        <label>Has Record</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnectorLabel>No Record</defaultConnectorLabel>
+        <rules>
+            <name>Record_Set</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.Id</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Mark_Cold</targetReference>
+            </connector>
+            <label>Record Set</label>
+        </rules>
+    </decisions>
+    <description>Weekly: marks uncontacted Leads Cold. Schedule-triggered, so a test starts it directly and takes the No Record path.</description>
     <environments>Default</environments>
     <interviewLabel>Stale Lead Cleanup {!$Flow.CurrentDateTime}</interviewLabel>
     <label>Stale Lead Cleanup</label>
@@ -45,7 +68,7 @@
         <locationX>50</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Mark_Cold</targetReference>
+            <targetReference>Has_Record</targetReference>
         </connector>
         <filterLogic>and</filterLogic>
         <filters>
