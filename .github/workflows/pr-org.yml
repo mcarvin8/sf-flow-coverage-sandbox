@@ -8,6 +8,8 @@
 # A Developer Edition Dev Hub allows 3 active scratch orgs and 6 creations a day, so this runs only
 # when a pull request changes what gets deployed, one run per pull request at a time. Forks and
 # Dependabot can't read the secret and skip it; the Validate workflow still runs for them.
+# Pull requests labeled `e2e` skip it too, since Demo end to end covers the same checks. Removing
+# the label doesn't start a run: push again or re-run the workflow.
 name: PR org check
 
 on:
@@ -46,10 +48,13 @@ env:
 jobs:
   org:
     name: Deploy, test, gate
+    # Skipped on pull requests labeled `e2e`: Demo end to end deploys, tests and gates them too,
+    # and each run here costs a scratch org.
     if: >-
       github.event_name != 'pull_request' || (
         github.actor != 'dependabot[bot]'
         && github.event.pull_request.head.repo.full_name == github.repository
+        && !contains(github.event.pull_request.labels.*.name, 'e2e')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 60

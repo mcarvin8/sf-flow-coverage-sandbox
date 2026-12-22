@@ -54,7 +54,7 @@ A Developer Edition Dev Hub allows 3 active scratch orgs and 6 creations a day.
 | Workflow | Runs on | Does |
 | --- | --- | --- |
 | [Validate](.github/workflows/validate.yml) | Every pull request and push to `main` | No org: JSON and metadata XML parse, every class has its meta file, scripts compile, `scaffold --dry-run` reads every Flow, Code Analyzer (fails on High or Critical) |
-| [PR org check](.github/workflows/pr-org.yml) | Pull requests that change `force-app`, `config`, `scripts` or project files | One-day scratch org via `npm run org:create`, local tests with coverage, readiness, `flowcov gate` against the base branch (commented on the PR), lcov/Cobertura/Sonar reports, deletes the org |
+| [PR org check](.github/workflows/pr-org.yml) | Pull requests that change `force-app`, `config`, `scripts` or project files, unless labeled `e2e` | One-day scratch org via `npm run org:create`, local tests with coverage, readiness, `flowcov gate` against the base branch (commented on the PR), lcov/Cobertura/Sonar reports, deletes the org |
 | [Demo end to end](.github/workflows/demo-e2e.yml) | By hand, Mondays, and PRs labeled `e2e` | The walkthrough above in one scratch org: every npm script, scaffold, snapshots, history, drift (fails on drift), dashboard, transform, `demo:reset`, and the gate on `scenario/gate-uncovered-change`, which must fail |
 
 The org workflows need the repository secret `DEVHUB_SFDX_AUTH_URL`, the Dev Hub's `result.sfdxAuthUrl` from `sf org auth show-sfdx-auth-url --target-org <dev hub> --json`. Forks and Dependabot skip them. Each creates one scratch org per run, so mind the Dev Hub's daily limit.
