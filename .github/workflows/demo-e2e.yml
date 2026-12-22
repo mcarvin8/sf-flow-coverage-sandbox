@@ -1,0 +1,188 @@
+# Runs the README's demo walkthrough end to end in a fresh scratch org, through the demo's own npm
+# scripts: create the org, readiness, scaffold, run tests, snapshots, history, drift, dashboard,
+# coverage reports, demo:reset, and the scenario/gate-uncovered-change pull request gate, which must
+# fail. Deletes the org at the end.
+#
+# Runs by hand, weekly (to catch Salesforce-side and plugin changes), and on pull requests labeled
+# `e2e`. Needs the DEVHUB_SFDX_AUTH_URL secret (see pr-org.yml).
+name: Demo end to end
+
+on:
+  workflow_dispatch:
+    inputs:
+      flowcov-version:
+        description: sf-flow-coverage version or dist-tag
+        default: latest
+      require-ready:
+        description: Fail when readiness is below 75% after the tests run
+        type: boolean
+        default: false
+      gate-scenario:
+        description: Check that the gate fails on scenario/gate-uncovered-change
+        type: boolean
+        default: true
+  schedule:
+    - cron: "0 8 * * 1" # Mondays 08:00 UTC
+  pull_request:
+    branches:
+      - main
+    types: [labeled, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  SF_DISABLE_TELEMETRY: true
+  FLOWCOV_ORG: ci-e2e-${{ github.run_id }}
+  FLOWCOV_DEV_HUB: devhub
+  FLOWCOV_DAYS: "1"
+
+jobs:
+  e2e:
+    name: Demo walkthrough
+    if: >-
+      github.event_name != 'pull_request' || (
+        contains(github.event.pull_request.labels.*.name, 'e2e')
+        && github.actor != 'dependabot[bot]'
+        && github.event.pull_request.head.repo.full_name == github.repository
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # readiness ranks Flows by git history; the gate needs the merge base
+          persist-credentials: false
+
+      - name: Set up Salesforce CLI
+        uses: ./.github/actions/setup-salesforce
+        with:
+          flowcov-version: ${{ inputs.flowcov-version || 'latest' }}
+          devhub-auth-url: ${{ secrets.DEVHUB_SFDX_AUTH_URL }}
+
+      # Setup: create, deploy, permission set, local tests with coverage, readiness.
+      - name: npm run org:create
+        run: npm run org:create
+
+      # 1. See the gap
+      - name: npm run readiness
+        run: |
+          npm run readiness -- --target-org "$FLOWCOV_ORG"
+          {
+            echo '## Readiness after org:create'
+            sf flowcov readiness --target-org "$FLOWCOV_ORG" --output-format markdown
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: First snapshot
+        run: sf flowcov snapshot --target-org "$FLOWCOV_ORG" --trigger ci
+
+      # 3. Scaffold tests
+      - name: Scaffold uncovered Flows (dry run, org-aware)
+        run: sf flowcov scaffold --uncovered --target-org "$FLOWCOV_ORG" --dry-run
+
+      - name: Scaffold screen Flow test plans
+        run: |
+          sf flowcov scaffold --screen-flows --target-org "$FLOWCOV_ORG" --test-plan-dir "$RUNNER_TEMP/plans"
+          ls "$RUNNER_TEMP/plans"/*.md
+
+      # 4. Run the tests again
+      - name: npm run test:coverage
+        run: npm run test:coverage
+
+      - name: Readiness after tests
+        run: |
+          {
+            echo '## Readiness after test:coverage'
+            sf flowcov readiness --target-org "$FLOWCOV_ORG" --since "1 year ago" --output-format markdown
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ inputs.require-ready }}" = "true" ]; then
+            sf flowcov readiness --target-org "$FLOWCOV_ORG" --fail-if-not-ready
+          fi
+
+      # 6. History, drift, dashboard, reports
+      - name: Second snapshot and history
+        run: |
+          sf flowcov snapshot --target-org "$FLOWCOV_ORG" --trigger ci
+          # history exits 1 when it raises an alert, such as lost coverage; report it without failing.
+          sf flowcov history || echo "::warning::flowcov history raised alerts"
+
+      - name: Drift from source
+        # The org was just deployed from this checkout, so any drift is a bug.
+        run: |
+          {
+            echo '## Drift'
+            sf flowcov drift --output-format markdown --fail-on-drift
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dashboard
+        run: |
+          sf flowcov dashboard
+          test -s flow-dashboard/index.html
+
+      - name: Coverage reports
+        run: |
+          sf flowcov transform --target-org "$FLOWCOV_ORG" --format lcov --format cobertura --format sonar
+          ls -la coverage
+
+      - name: Upload ledger, dashboard and reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: demo-e2e
+          path: |
+            flow-ledger/
+            flow-dashboard/
+            coverage/
+          if-no-files-found: ignore
+
+      # 7. Start over: demo:reset removes untracked *_FlowTest classes and reruns the tests.
+      - name: npm run demo:reset
+        run: |
+          sf flowcov scaffold --flow Account_Set_Rating --target-org "$FLOWCOV_ORG"
+          test -f force-app/main/default/classes/Account_Set_Rating_FlowTest.cls
+          npm run demo:reset
+          if [ -f force-app/main/default/classes/Account_Set_Rating_FlowTest.cls ]; then
+            echo "::error::demo:reset left Account_Set_Rating_FlowTest.cls behind"
+            exit 1
+          fi
+          git status --porcelain
+          test -z "$(git status --porcelain -- force-app)"
+
+      # 5. Pull request gate: the scenario branch changes two Flows, one with no test. The gate must fail.
+      - name: Gate scenario (expected to fail)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.gate-scenario }}
+        env:
+          SCENARIO: origin/scenario/gate-uncovered-change
+        run: |
+          # A deploy never deletes, so remove the Apex classes the scenario branch doesn't have,
+          # or their coverage would hide the gap the scenario is meant to show.
+          removed=$(git diff --name-only --diff-filter=D HEAD "$SCENARIO" -- 'force-app/*.cls' \
+            | xargs -r -n1 basename | sed 's/\.cls$//')
+          if [ -n "$removed" ]; then
+            echo "Deleting from the org: $removed"
+            metadata=()
+            for c in $removed; do metadata+=(--metadata "ApexClass:$c"); done
+            sf project delete source "${metadata[@]}" --target-org "$FLOWCOV_ORG" --no-prompt --wait 30
+          fi
+          git checkout --force --detach "$SCENARIO"
+          sf project deploy start --target-org "$FLOWCOV_ORG" --wait 30 --ignore-conflicts
+          sf apex run test --test-level RunLocalTests --code-coverage --target-org "$FLOWCOV_ORG" --wait 30
+          set +e
+          sf flowcov gate --target-org "$FLOWCOV_ORG" --from origin/main --output-format markdown > gate.md
+          code=$?
+          set -e
+          { echo '## Gate on scenario/gate-uncovered-change'; cat gate.md; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -eq 0 ]; then
+            echo "::error::The gate passed, but scenario/gate-uncovered-change has an uncovered Flow change"
+            exit 1
+          fi
+          grep -q Case_Escalate_High_Priority gate.md
+
+      - name: Delete scratch org
+        if: ${{ always() }}
+        run: npm run org:delete || echo "Nothing to delete"
