@@ -1,27 +1,27 @@
 # sf-flow-coverage-sandbox
 
-A demo Salesforce DX project for [sf-flow-coverage](https://github.com/mcarvin8/sf-flow-coverage) and its [VS Code extension](https://github.com/mcarvin8/sf-flow-coverage-vscode). One command creates a scratch org whose Flow coverage is 25%, well below the 75% that **Deploy processes and flows as active** needs, so you can walk through the whole workflow: see the gap, scaffold tests, fix them, and watch coverage climb.
+A demo Salesforce DX project for [sf-flow-coverage](https://github.com/mcarvin8/sf-flow-coverage) and its [VS Code extension](https://github.com/mcarvin8/sf-flow-coverage-vscode). One command creates a scratch org where every Flow that counts has a test, so readiness for **Deploy processes and flows as active** is 100%. It shows what that finished state looks like: Flows covered by tests that `sf flowcov scaffold` generated and that were then finished by hand, element coverage gaps that remain, a pull request gate, and the coverage history and drift tools.
 
 Demo metadata only. Scratch orgs are throwaway, so the coverage ledger and reports they produce are git-ignored here.
 
 ## What's in it
 
-| Flow | Type | Starts as | Shows |
-| --- | --- | --- | --- |
-| `Account_Set_Rating` | Before-save, Account | Covered, 50% of elements | Partial element coverage: `AccountRatingTest` takes only the Over 1M path |
-| `Opportunity_Closed_Won_Task` | After-save, Opportunity | Covered, 100% | A Flow with full coverage |
-| `Case_Escalate_High_Priority` | After-save, Case | No test | Entry filter, decision, update of a related record |
-| `Contact_Normalize_Email` | Before-save, Contact | No test | Formula entry criteria and formulas |
-| `Calculate_Discount` | Autolaunched | No test | Input and output variables, `Flow.Interview` test; also a subflow of `Lead_Intake` |
-| `Order_Event_Update_Account` | Platform event | No test | `Test.getEventBus().deliver()` test |
-| `Stale_Lead_Cleanup` | Schedule-triggered | No test | A test that starts the Flow directly |
-| `Project_Kickoff` | After-save, `Project__c` | No test | Org-aware scaffold: required lookup, required field, restricted picklist, validation rules |
-| `Lead_Intake` | Screen Flow | Doesn't count | Manual test plan; calls invocable Apex (`LeadScoringAction`) and a subflow |
-| `Legacy_Account_Cleanup` | Draft | Doesn't count | Never activated; also in `.flowcovignore` |
+| Flow | Type | Elements covered | Test | Shows |
+| --- | --- | --- | --- | --- |
+| `Account_Set_Rating` | Before-save, Account | 3 of 4 | `AccountRatingTest` | Partial element coverage: `AccountRatingTest` takes the Over 1M path, and Accounts that other tests insert take Small. Nothing takes Over 100K, so `Set_Warm` is uncovered |
+| `Opportunity_Closed_Won_Task` | After-save, Opportunity | 1 of 1 | `OpportunityTaskTest` | A Flow with full coverage from a hand-written test |
+| `Case_Escalate_High_Priority` | After-save, Case | 2 of 2 | `Case_Escalate_High_Priority_FlowTest` | Entry filter, decision, update of a related record |
+| `Contact_Normalize_Email` | Before-save, Contact | 4 of 4 | `Contact_Normalize_Email_FlowTest` | Formula entry criteria and formulas |
+| `Calculate_Discount` | Autolaunched | 4 of 4 | `Calculate_Discount_FlowTest` | Input and output variables, `Flow.Interview` test; also a subflow of `Lead_Intake` |
+| `Order_Event_Update_Account` | Platform event | 1 of 1 | `Order_Event_Update_Account_FlowTest` | `Test.getEventBus().deliver()` test |
+| `Stale_Lead_Cleanup` | Schedule-triggered | 1 of 3 | `Stale_Lead_Cleanup_FlowTest` | A test that starts a scheduled Flow directly. Apex can't set `$Record`, so the test takes the Flow's No Record path, and `Mark_Cold` and `Save_Lead` only run on the schedule |
+| `Project_Kickoff` | After-save, `Project__c` | 1 of 1 | `Project_Kickoff_FlowTest` | Org-aware scaffold: required lookup, required field, restricted picklist, validation rules |
+| `Lead_Intake` | Screen Flow | Doesn't count | Manual test plan | Calls invocable Apex (`LeadScoringAction`) and the `Calculate_Discount` subflow |
+| `Legacy_Account_Cleanup` | Draft | Doesn't count | None | Never activated; also in `.flowcovignore` |
 
-2 of the 8 Flows that count have a test, so `readiness` starts at **25%** and asks for 4 more.
+All 8 Flows that count have a test, so `readiness` reports **100%**. The six `*_FlowTest` classes are what `sf flowcov scaffold` generated, with their TODOs filled in. Without them only 2 of the 8 have a test and readiness is 25%. The `scenario/gate-uncovered-change` branch is still at that point (see [Pull request gate](#5-pull-request-gate)).
 
-Other metadata: the `Project__c` object, the `Demo_Order_Event__e` platform event, the `Flow_Coverage_Demo` permission set (field access on `Project__c`), and three passing Apex test classes.
+Other metadata: the `Project__c` object, the `Demo_Order_Event__e` platform event, the `Flow_Coverage_Demo` permission set (field access on `Project__c`), and three hand-written Apex test classes (`AccountRatingTest`, `OpportunityTaskTest`, `LeadScoringActionTest`).
 
 ## Setup
 
@@ -42,7 +42,7 @@ npm run org:create         # scratch org "flowcov-demo", 7 days, set as this pro
 | `npm run org:create` | Create, deploy, run tests, show readiness |
 | `npm run test:coverage` | Run local tests with code coverage, then readiness |
 | `npm run readiness` | `sf flowcov readiness` against the default org |
-| `npm run demo:reset` | Delete the generated `*_FlowTest` classes from the org and the project, remove `flow-test-plans/`, rerun tests: back to 25% |
+| `npm run demo:reset` | Delete `*_FlowTest` classes you generated (untracked ones) from the org and the project, remove `flow-test-plans/`, rerun tests: back to the committed state |
 | `npm run org:open` | Open the org in a browser |
 | `npm run org:delete` | Delete the scratch org |
 | `npm run vscode:dev` | Open this folder in an Extension Development Host running `../sf-flow-coverage-vscode` (build it there first) |
@@ -61,13 +61,13 @@ The org workflows need the repository secret `DEVHUB_SFDX_AUTH_URL`, the Dev Hub
 
 ## Demo walkthrough
 
-### 1. See the gap
+### 1. Check readiness
 
 ```bash
 sf flowcov readiness
 ```
 
-25%, 6 uncovered Flows, `Account_Set_Rating` covered with `Set_Cold` and `Set_Warm` uncovered, and `Lead_Intake` listed as a screen Flow with its subflow (no test) and invocable Apex (100%).
+100%, 8 of 8 Flows covered. Two still have uncovered elements: `Account_Set_Rating` (`Set_Warm`) and `Stale_Lead_Cleanup` (`Mark_Cold`, `Save_Lead`). `Lead_Intake` is listed as a screen Flow with its subflow and invocable Apex.
 
 ### 2. VS Code
 
@@ -79,19 +79,21 @@ Open the folder in VS Code with the extension installed (it's in `.vscode/extens
 
 ### 3. Scaffold tests
 
+Every Flow that counts has a test, so `sf flowcov scaffold --uncovered` has nothing to write. Scaffold one Flow instead:
+
 ```bash
-sf flowcov scaffold --uncovered                 # writes force-app/main/default/classes/*_FlowTest.cls
+sf flowcov scaffold --flow Account_Set_Rating   # force-app/main/default/classes/Account_Set_Rating_FlowTest.cls
 sf flowcov scaffold --flow Lead_Intake          # manual test plan: flow-test-plans/Lead_Intake.md
 ```
 
-Or click **+ Test** beside a Flow in the sidebar. With the org, `Project_Kickoff_FlowTest` comes out complete: it builds the required parent Account, a budget, and the kickoff date the validation rule asks for. The others have TODOs to fill in.
+Or click **+ Test** beside a Flow in the sidebar. `Account_Set_Rating_FlowTest` has a TODO for each Revenue Band path. The committed `*_FlowTest` classes started the same way. With the org, `Project_Kickoff_FlowTest` came out complete: it builds the required parent Account, a budget, and the kickoff date the validation rule asks for.
 
 ### 4. Fix the tests
 
 By hand, or with the [`flowcov-fix-tests`](https://github.com/mcarvin8/sf-flow-coverage#ai-coding-agent-skill) agent skill:
 
 ```text
-/flowcov-fix-tests Fix the generated Flow tests against flowcov-demo
+/flowcov-fix-tests Fix Account_Set_Rating_FlowTest against flowcov-demo
 ```
 
 Then deploy and run them: **Deploy & run** above each class in VS Code, or
@@ -101,20 +103,25 @@ sf project deploy start
 npm run test:coverage
 ```
 
-Four more covered Flows reach 75%. Add tests for the Over 100K and Small paths of `Account_Set_Rating` to raise its element coverage too.
+A test of the Over 100K path takes `Account_Set_Rating` to 4 of 4 elements. `Stale_Lead_Cleanup` stays at 1 of 3: no Apex test can run a scheduled Flow with a record.
 
 ### 5. Pull request gate
 
-The `scenario/gate-uncovered-change` branch changes `Account_Set_Rating` (a new Over 10M path) and `Case_Escalate_High_Priority`:
+The `scenario/gate-uncovered-change` branch changes `Account_Set_Rating` (a new Over 10M path) and `Case_Escalate_High_Priority`. It branched off before the `*_FlowTest` classes were added, so `Case_Escalate_High_Priority` has no test there. A deploy never deletes, so remove those classes from the org first, or their coverage hides the gap:
 
 ```bash
+# On main: deletes the six classes from the org and the checkout
+sf project delete source --no-prompt \
+  --metadata ApexClass:Calculate_Discount_FlowTest --metadata ApexClass:Case_Escalate_High_Priority_FlowTest \
+  --metadata ApexClass:Contact_Normalize_Email_FlowTest --metadata ApexClass:Order_Event_Update_Account_FlowTest \
+  --metadata ApexClass:Project_Kickoff_FlowTest --metadata ApexClass:Stale_Lead_Cleanup_FlowTest
 git switch scenario/gate-uncovered-change
-sf project deploy start
+sf project deploy start --source-dir force-app --ignore-conflicts
 npm run test:coverage
 sf flowcov gate --from main --output-format markdown > gate.md
 ```
 
-The gate fails `Case_Escalate_High_Priority` (no test) and draws `Account_Set_Rating` with the new path uncovered. Switch back with `git switch main && sf project deploy start`.
+The gate fails `Case_Escalate_High_Priority` (no test) and draws `Account_Set_Rating` with the new path uncovered. Switch back with `git switch main` (it restores the six classes), then `sf project deploy start --source-dir force-app --ignore-conflicts && npm run test:coverage`.
 
 ### 6. History, drift, dashboard, reports
 
@@ -133,9 +140,9 @@ The VS Code sidebar's **Take snapshot** and **Drift from source** use the same l
 ### 7. Start over
 
 ```bash
-npm run demo:reset          # back to 25% in the same org
+npm run demo:reset          # back to the committed state in the same org
 # or a fresh org:
 npm run org:delete && npm run org:create
 ```
 
-`demo:reset` only removes untracked `*_FlowTest.cls` files. Revert edits to tracked files with git.
+`demo:reset` only removes untracked `*_FlowTest.cls` files, such as `Account_Set_Rating_FlowTest` from step 3. Revert edits to tracked files, including the committed tests, with git.
