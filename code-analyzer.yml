@@ -1,0 +1,7 @@
+# Salesforce Code Analyzer settings, read from the project root by `sf code-analyzer run`.
+rules:
+  flow:
+    # Account_Set_Rating decides in its own logic on purpose (it's the partial element coverage demo),
+    # and Legacy_Account_Cleanup is a draft that is never activated. Report this, but don't fail CI on it.
+    TriggerEntryCriteria:
+      severity: Moderate

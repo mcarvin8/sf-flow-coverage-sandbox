@@ -1,0 +1,129 @@
+# Checks that need no org: project config parses, metadata XML is well formed, the demo scripts
+# compile, scaffold can read every Flow, and Salesforce Code Analyzer finds nothing severe.
+# Runs on every pull request and push to main, including forks (no secrets needed).
+name: Validate
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  SF_DISABLE_TELEMETRY: true
+
+jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "lts/*"
+
+      - name: Project JSON parses
+        run: |
+          for f in sfdx-project.json package.json config/project-scratch-def.json; do
+            node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" "$f"
+            echo "ok  $f"
+          done
+
+      - name: Metadata XML is well formed
+        run: |
+          sudo apt-get install --yes --no-install-recommends libxml2-utils > /dev/null
+          find force-app -name '*.xml' -print0 | xargs -0 xmllint --noout
+          echo "ok  $(find force-app -name '*.xml' | wc -l) files"
+
+      - name: Every Apex class has its meta file
+        run: |
+          missing=0
+          for cls in $(find force-app -name '*.cls'); do
+            [ -f "$cls-meta.xml" ] || { echo "::error file=$cls::missing $cls-meta.xml"; missing=1; }
+          done
+          exit $missing
+
+      - name: Demo scripts compile
+        run: |
+          for f in scripts/*.mjs; do node --check "$f" && echo "ok  $f"; done
+
+  scaffold:
+    name: Scaffold dry run
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Salesforce CLI
+        uses: ./.github/actions/setup-salesforce
+
+      - name: Scaffold every Flow (dry run, no org)
+        # Parses each Flow's metadata the way the demo does; a Flow the plugin can't read fails here.
+        # Writes to temp folders so Flows that already have a test in force-app aren't skipped.
+        run: |
+          set -o pipefail
+          args=()
+          for f in $(find force-app -name '*.flow-meta.xml' -exec basename {} .flow-meta.xml \; | sort); do
+            args+=(--flow "$f")
+          done
+          sf flowcov scaffold "${args[@]}" --dry-run \
+            --output-dir "$RUNNER_TEMP/scaffold" --test-plan-dir "$RUNNER_TEMP/plans" 2>&1 | tee scaffold.txt
+          {
+            echo '## Scaffold dry run'
+            echo '```'
+            cat scaffold.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  code-analyzer:
+    name: Code Analyzer
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Java (PMD engine)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Salesforce CLI
+        uses: ./.github/actions/setup-salesforce
+
+      - name: Install Code Analyzer
+        run: sf plugins install @salesforce/plugin-code-analyzer
+
+      - name: Run Code Analyzer
+        # Fails on High (2) or Critical (1) findings. Lower findings are reported only.
+        run: >-
+          sf code-analyzer run --workspace force-app --rule-selector Recommended
+          --severity-threshold 2 --output-file code-analyzer.html --output-file code-analyzer.json
+
+      - name: Upload Code Analyzer report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: code-analyzer
+          path: code-analyzer.*
+          if-no-files-found: ignore

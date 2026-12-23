@@ -1,0 +1,45 @@
+name: Set up Salesforce CLI
+description: >-
+  Install Node, the Salesforce CLI and sf-flow-coverage, and optionally log in to the Dev Hub.
+
+inputs:
+  flowcov-version:
+    description: sf-flow-coverage version or dist-tag to install.
+    default: latest
+  devhub-auth-url:
+    description: Dev Hub SFDX auth URL. Leave empty to skip the Dev Hub login.
+    default: ""
+  devhub-alias:
+    description: Alias for the Dev Hub.
+    default: devhub
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node
+      uses: actions/setup-node@v7
+      with:
+        node-version: "lts/*" # package.json needs >=22.22.0
+
+    - name: Install Salesforce CLI and sf-flow-coverage
+      shell: bash
+      env:
+        FLOWCOV_VERSION: ${{ inputs.flowcov-version }}
+      run: |
+        npm install --global @salesforce/cli
+        # The plugin isn't signed, so `sf plugins install` asks for confirmation.
+        echo 'y' | sf plugins install "sf-flow-coverage@${FLOWCOV_VERSION}"
+        sf --version
+        sf plugins
+
+    - name: Log in to the Dev Hub
+      if: ${{ inputs.devhub-auth-url != '' }}
+      shell: bash
+      env:
+        SFDX_AUTH_URL: ${{ inputs.devhub-auth-url }}
+        DEVHUB_ALIAS: ${{ inputs.devhub-alias }}
+      run: |
+        auth_file="$(mktemp)"
+        echo "$SFDX_AUTH_URL" > "$auth_file"
+        sf org login sfdx-url --sfdx-url-file "$auth_file" --alias "$DEVHUB_ALIAS" --set-default-dev-hub
+        rm -f "$auth_file"

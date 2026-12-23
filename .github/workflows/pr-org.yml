@@ -1,0 +1,133 @@
+# Pull request check against a real org: create a one-day scratch org from the Dev Hub with the
+# demo's own `npm run org:create`, run every local Apex test with code coverage, then report
+# readiness, run the Flow coverage gate on the Flows the pull request changes, and delete the org.
+#
+# Setup: save the Dev Hub's auth URL as the repository secret DEVHUB_SFDX_AUTH_URL:
+#   sf org auth show-sfdx-auth-url --target-org <dev hub alias> --json   # result.sfdxAuthUrl
+#
+# A Developer Edition Dev Hub allows 3 active scratch orgs and 6 creations a day, so this runs only
+# when a pull request changes what gets deployed, one run per pull request at a time. Forks and
+# Dependabot can't read the secret and skip it; the Validate workflow still runs for them.
+# Pull requests labeled `e2e` skip it too, since Demo end to end covers the same checks. Removing
+# the label doesn't start a run: push again or re-run the workflow.
+name: PR org check
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "force-app/**"
+      - "config/**"
+      - "scripts/**"
+      - "sfdx-project.json"
+      - ".flowcovignore"
+      - ".forceignore"
+      - ".github/workflows/pr-org.yml"
+      - ".github/actions/**"
+  workflow_dispatch:
+    inputs:
+      flowcov-version:
+        description: sf-flow-coverage version or dist-tag
+        default: latest
+
+permissions:
+  contents: read
+  pull-requests: write # to post the gate's report as a pull request comment
+
+concurrency:
+  group: pr-org-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  SF_DISABLE_TELEMETRY: true
+  FLOWCOV_ORG: ci-pr-${{ github.event.pull_request.number || 'manual' }}-${{ github.run_id }}
+  FLOWCOV_DEV_HUB: devhub
+  FLOWCOV_DAYS: "1"
+
+jobs:
+  org:
+    name: Deploy, test, gate
+    # Skipped on pull requests labeled `e2e`: Demo end to end deploys, tests and gates them too,
+    # and each run here costs a scratch org.
+    if: >-
+      github.event_name != 'pull_request' || (
+        github.actor != 'dependabot[bot]'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && !contains(github.event.pull_request.labels.*.name, 'e2e')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The gate diffs from the merge base with the target branch, so it needs full history.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Salesforce CLI
+        uses: ./.github/actions/setup-salesforce
+        with:
+          flowcov-version: ${{ inputs.flowcov-version || 'latest' }}
+          devhub-auth-url: ${{ secrets.DEVHUB_SFDX_AUTH_URL }}
+
+      - name: Create scratch org and deploy
+        # The demo's script: create, deploy force-app (Flows deploy active), assign the permission set.
+        run: npm run org:create -- --skip-tests
+
+      - name: Run Apex tests with code coverage
+        # --code-coverage is what makes Salesforce record Flow coverage. Fails the job on a test failure.
+        run: >-
+          sf apex run test --test-level RunLocalTests --code-coverage
+          --result-format human --output-dir test-results
+          --target-org "$FLOWCOV_ORG" --wait 30
+
+      - name: Readiness
+        if: ${{ !cancelled() }}
+        run: |
+          sf flowcov readiness --target-org "$FLOWCOV_ORG" --output-format markdown > readiness.md
+          cat readiness.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Flow coverage gate
+        # Exits 1 when a Flow the pull request changes has no Apex test.
+        id: gate
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: >-
+          sf flowcov gate --target-org "$FLOWCOV_ORG"
+          --from "origin/${{ github.base_ref }}" --to HEAD
+          --output-format markdown > flow-coverage-gate.md
+
+      - name: Add the gate report to the job summary
+        if: ${{ !cancelled() && hashFiles('flow-coverage-gate.md') != '' }}
+        run: cat flow-coverage-gate.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment the gate report on the pull request
+        if: ${{ !cancelled() && hashFiles('flow-coverage-gate.md') != '' }}
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          file-path: flow-coverage-gate.md
+          comment-tag: flow-coverage-gate
+          mode: upsert
+
+      - name: Coverage reports (lcov, Cobertura, SonarQube)
+        if: ${{ !cancelled() }}
+        run: >-
+          sf flowcov transform --target-org "$FLOWCOV_ORG"
+          --format lcov --format cobertura --format sonar --output-dir coverage
+
+      - name: Upload results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-org-results
+          path: |
+            test-results/
+            coverage/
+            readiness.md
+            flow-coverage-gate.md
+          if-no-files-found: ignore
+
+      - name: Delete scratch org
+        if: ${{ always() }}
+        run: npm run org:delete || echo "Nothing to delete"
