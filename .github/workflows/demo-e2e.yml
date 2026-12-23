@@ -113,9 +113,8 @@ jobs:
 
       - name: Drift from source
         # The org was just deployed from this checkout, so any drift is a bug.
-        # Report-only for now: sf-flow-coverage 0.18.0 reports screen Flows (Lead_Intake) as drift
-        # because the Tooling API adds default styleProperties to screen fields. Put
-        # --fail-on-drift back once the plugin release that ignores them is out.
+        # Needs sf-flow-coverage 0.18.1 or later, which ignores the default screen field styles
+        # the Tooling API reports.
         run: |
           set +e
           sf flowcov drift --output-format markdown --fail-on-drift > drift.md
@@ -123,9 +122,7 @@ jobs:
           set -e
           { echo '## Drift'; cat drift.md; } >> "$GITHUB_STEP_SUMMARY"
           cat drift.md
-          if [ "$code" -ne 0 ]; then
-            echo "::warning::flowcov drift found differences from source (see the job summary)"
-          fi
+          exit "$code"
 
       - name: Dashboard
         run: |
